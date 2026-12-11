@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "简历闪填 · 招聘盯原理复刻版",
+  "version": "1.0.0",
+  "description": "本地优先的网申表单自动填写插件：简历解析、字段语义识别、一键/增量/选区填表、投递记录。",
+  "permissions": ["storage", "activeTab", "scripting", "tabs"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "简历闪填"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["lib/fields.js", "lib/matcher.js", "lib/resume-parser.js", "content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}
