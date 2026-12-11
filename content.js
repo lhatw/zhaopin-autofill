@@ -62,32 +62,64 @@
   }
 
   // ---------- DOM 扫描与匹配 ----------
+  var MAX_FIELDS = 400;
+
+  // 判断一个节点是否位于插件自身 UI 内部（含 shadow root）
+  function isSelfNode(node) {
+    if (!node) return false;
+    if (node.nodeType === 1) {
+      if (node.id === 'wb-autofill-host' || node.classList.contains('wb-learn-tip') || node.classList.contains('wb-toast')) return true;
+      if (node.hasAttribute && node.hasAttribute('data-wb-ui')) return true;
+    }
+    var p = node.parentNode || node.host;
+    while (p) {
+      if (p.nodeType === 1) {
+        if (p.id === 'wb-autofill-host' || p.hasAttribute && p.hasAttribute('data-wb-ui')) return true;
+        if (p.classList && (p.classList.contains('wb-learn-tip') || p.classList.contains('wb-toast'))) return true;
+      }
+      p = p.parentNode || p.host;
+    }
+    return false;
+  }
+
   function collectFields() {
     var scope = selectionRoot || document;
-    var list = Matcher.scanFields(scope);
-    // 同源 iframe
+    // 整体重新扫描，不累积；插件自身 UI 由 matcher 排除
+    var list = Matcher.scanFields(scope, { limit: MAX_FIELDS });
+    // 同源 iframe（限量）
     try {
       var frames = document.querySelectorAll('iframe');
       Array.prototype.forEach.call(frames, function (frame) {
+        if (list.length >= MAX_FIELDS) return;
         var d;
         try { d = frame.contentDocument; } catch (e) { return; }
         if (!d || !d.body) return;
-        Matcher.scanFields(d).forEach(function (f) { list.push(f); });
+        Matcher.scanFields(d, { limit: MAX_FIELDS - list.length }).forEach(function (f) { list.push(f); });
       });
-    } catch (e) { /* 跨域 iframe 无法访问，跳过 */ }
+    } catch (e) { /* 跨域 iframe 无法访问 */ }
     return list;
   }
 
+  // 用元素引用去重，避免同一控件重复出现
+  function dedupeFields(list) {
+    var seen = new Set();
+    return list.filter(function (f) {
+      if (seen.has(f.element)) return false;
+      seen.add(f.element);
+      return true;
+    });
+  }
+
   function scanAndRender(show) {
-    if (!resume) {
+    if (resume === null) {
       chrome.runtime.sendMessage({ type: 'GET_STATE' }, function (resp) {
         if (resp && resp.ok) { state = resp.state; resume = resp.activeResume; scanAndRender(show); }
       });
       return;
     }
-    fields = collectFields();
+    // 整体替换，杜绝累积膨胀
+    fields = dedupeFields(collectFields()).slice(0, MAX_FIELDS);
     Matcher.matchAll(fields, resume, customFields);
-    // 对识别不准的字段绑定自学习：用户手动填写后询问是否记住映射
     fields.forEach(function (f) {
       if (!f.match || !f.match.key || f.match.score < 0.72) bindLearning(f);
     });
@@ -244,6 +276,8 @@
     var overwrite = mode !== 'incremental';
     var filled = 0, skipped = 0;
 
+    // 填表期间暂停扫描，输入事件造成的 DOM 变化不触发重扫
+    scanPaused = true;
     fields.forEach(function (f, i) {
       var m = f.match || {};
       var enabled = accepted && accepted.picked ? accepted.picked[i] !== false : true;
@@ -254,6 +288,7 @@
       if (!value) { skipped++; return; }
       if (fillOne(f, value, overwrite)) filled++; else skipped++;
     });
+    setTimeout(function () { scanPaused = false; }, 800);
 
     chrome.runtime.sendMessage({
       type: 'ADD_LOG',
@@ -268,20 +303,32 @@
   }
 
   // ---------- 动态页面监听 ----------
+  var scanPaused = false; // 渲染面板/填表期间暂停扫描，避免自触发
   function observeDOM() {
-    var observer = new MutationObserver(function () {
-      if (!state || !state.settings.autoScan) return;
+    var observer = new MutationObserver(function (records) {
+      if (!state || !state.settings.autoScan || scanPaused || !resume) return;
+      // 关键：忽略插件自身 UI 造成的变化，否则面板渲染会无限触发扫描
+      var meaningful = records.some(function (r) {
+        if (isSelfNode(r.target)) return false;
+        var nodes = Array.prototype.slice.call(r.addedNodes || []).concat(Array.prototype.slice.call(r.removedNodes || []));
+        return nodes.some(function (n) { return !isSelfNode(n); });
+      });
+      if (!meaningful) return;
       clearTimeout(observeTimer);
       observeTimer = setTimeout(function () {
-        var current = collectFields();
-        var known = fields.map(function (f) { return f.element; });
-        var added = current.filter(function (f) { return known.indexOf(f.element) === -1; });
-        if (added.length) {
-          Matcher.matchAll(added, resume, customFields);
-          fields = fields.concat(added);
-          if (host) renderPanel();
+        if (scanPaused) return;
+        // 整体重扫一次（去重 + 上限），只在新字段真正出现时才重绘
+        var before = fields.length;
+        scanPaused = true;
+        try {
+          fields = dedupeFields(collectFields()).slice(0, MAX_FIELDS);
+          Matcher.matchAll(fields, resume, customFields);
+        } finally {
+          scanPaused = false;
         }
-      }, 300);
+        // 字段数变化才重绘面板，避免无意义渲染
+        if (host && fields.length !== before) renderPanel();
+      }, 500);
     });
     observer.observe(document.documentElement || document.body, { childList: true, subtree: true });
   }
@@ -377,6 +424,7 @@
     if (host) return;
     host = document.createElement('div');
     host.id = 'wb-autofill-host';
+    host.setAttribute('data-wb-ui', 'panel');
     shadow = host.attachShadow({ mode: 'open' });
     var style = document.createElement('style');
     style.textContent = PANEL_STYLE;
@@ -412,6 +460,16 @@
   var currentFilter = 'all';
 
   function renderPanel() {
+    scanPaused = true;
+    try {
+      renderPanelInner();
+    } finally {
+      // 渲染产生的 DOM 变化需要一小段时间才被 MutationObserver 消费，延迟解锁
+      setTimeout(function () { scanPaused = false; }, 600);
+    }
+  }
+
+  function renderPanelInner() {
     ensurePanel();
     var list = shadow.querySelector('.wb-list');
     if (!list) {
