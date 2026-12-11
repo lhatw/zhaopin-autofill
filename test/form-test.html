@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>网申表单测试页 · 简历闪填</title>
+  <style>
+    body { font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f1f5f9; color: #1f2937; margin: 0; padding: 24px; }
+    .wrap { max-width: 860px; margin: 0 auto; }
+    h1 { font-size: 20px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; }
+    .card h3 { margin: 0 0 12px; font-size: 15px; color: #1d4ed8; }
+    label { display: inline-flex; align-items: center; gap: 8px; margin: 6px 18px 6px 0; font-size: 13px; }
+    input[type=text], input:not([type]), select, textarea { border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; font: inherit; min-width: 190px; }
+    textarea { width: 100%; min-height: 70px; resize: vertical; }
+    .state { background: #0f172a; color: #a5f3fc; border-radius: 10px; padding: 14px; font: 12px/1.6 Consolas, monospace; white-space: pre-wrap; }
+    .tip { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 16px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>校园招聘网申表（测试页）</h1>
+  <div class="tip">这个页面故意使用了不统一的字段命名（candidateName / phoneNumber / 毕业院校 / employer 等），用来验证插件的语义识别能力。页面底部会实时显示「框架内部状态」，填入后如果这里同步更新，说明 input/change 事件注入成功。</div>
+
+  <form id="applyForm" onsubmit="return false;">
+    <div class="card">
+      <h3>基本信息</h3>
+      <label>姓名 <input type="text" name="candidateName" placeholder="请输入真实姓名"></label>
+      <label>手机号码 <input type="text" name="phoneNumber" placeholder="11位手机号"></label>
+      <label>电子邮箱 <input type="text" name="emailAddress" placeholder="常用邮箱"></label>
+      <label>现居地 <input type="text" name="currentCity"></label>
+      <label>性别
+        <input type="radio" name="gender" value="男"> 男
+        <input type="radio" name="gender" value="女"> 女
+      </label>
+      <label>出生日期 <input type="text" name="birthDate" placeholder="YYYY-MM-DD"></label>
+      <label>政治面貌
+        <select name="politicalStatus">
+          <option value="">请选择</option>
+          <option value="中共党员">中共党员</option>
+          <option value="共青团员">共青团员</option>
+          <option value="群众">群众</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="card">
+      <h3>教育经历</h3>
+      <label>毕业院校 <input type="text" name="schoolName"></label>
+      <label>所学专业 <input type="text" name="majorName"></label>
+      <label>最高学历
+        <select name="educationLevel">
+          <option value="">请选择</option>
+          <option value="大专">大专</option>
+          <option value="本科">本科</option>
+          <option value="硕士">硕士</option>
+          <option value="博士">博士</option>
+        </select>
+      </label>
+      <label>入学日期 <input type="text" name="enrollDate" placeholder="YYYY-MM-DD"></label>
+      <label>毕业日期 <input type="text" name="graduateDate" placeholder="YYYY-MM-DD"></label>
+    </div>
+
+    <div class="card">
+      <h3>实习 / 工作经历</h3>
+      <label>任职单位 <input type="text" name="employer"></label>
+      <label>担任职位 <input type="text" name="jobTitle"></label>
+      <label>任职开始 <input type="text" name="workFrom" placeholder="YYYY-MM"></label>
+      <label>任职结束 <input type="text" name="workTo" placeholder="YYYY-MM"></label>
+      <label style="display:block;margin-top:10px;">岗位职责 <textarea name="responsibility" placeholder="请描述主要工作内容"></textarea></label>
+    </div>
+
+    <div class="card">
+      <h3>求职意向与其他</h3>
+      <label>薪资期望 <input type="text" name="expectedPay"></label>
+      <label>意向城市 <input type="text" name="desiredCity"></label>
+      <label>最快到岗 <input type="text" name="onboardTime"></label>
+      <label>个人主页 <input type="text" name="homepageUrl"></label>
+      <label style="display:block;margin-top:10px;">技能清单 <textarea name="skillList"></textarea></label>
+      <label style="display:block;margin-top:10px;">自我评价 <textarea name="selfIntroduction"></textarea></label>
+    </div>
+  </form>
+
+  <div class="card">
+    <h3>页面内部状态（模拟 React / Vue 受控组件）</h3>
+    <div class="state" id="stateView">等待填写…</div>
+  </div>
+</div>
+
+<script>
+  // 模拟前端框架的 State：只有收到 input/change 事件才会更新
+  var viewState = {};
+  var form = document.getElementById('applyForm');
+  form.addEventListener('input', sync);
+  form.addEventListener('change', sync);
+
+  function sync(e) {
+    var el = e.target;
+    if (el.type === 'radio') {
+      if (el.checked) viewState[el.name] = el.value;
+    } else {
+      viewState[el.name] = el.value;
+    }
+    render();
+  }
+
+  function render() {
+    var keys = Object.keys(viewState);
+    document.getElementById('stateView').textContent = keys.length
+      ? keys.map(function (k) { return k + ' = ' + viewState[k]; }).join('\n')
+      : '等待填写…';
+  }
+</script>
+</body>
+</html>
