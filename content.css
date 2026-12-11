@@ -1,0 +1,35 @@
+/* 自学习提示气泡（主面板样式在 content.js 的 Shadow DOM 中内联） */
+.wb-learn-tip {
+  position: absolute;
+  z-index: 2147483647;
+  background: #ffffff;
+  color: #1f2937;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  padding: 8px;
+  font: 12px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+}
+
+.wb-learn-tip select {
+  max-width: 120px;
+  border: 1px solid #d1d5db;
+  border-radius: 5px;
+  padding: 3px;
+  font-size: 12px;
+}
+
+.wb-learn-tip button {
+  border: 0;
+  border-radius: 5px;
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.wb-learn-tip button:first-of-type { background: #2563eb; color: #fff; }
+.wb-learn-tip button:last-of-type { background: #f1f5f9; color: #475569; }
